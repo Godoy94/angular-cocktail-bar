@@ -1,0 +1,251 @@
+<div class="app-shell">
+  <header class="hero">
+    <div class="hero__brand">
+      <span class="hero__pill">COQUETELARIA • THE COCKTAIL DB API</span>
+      <h1>Carta de Drinks</h1>
+      <p>
+        Descubra receitas clássicas e sem álcool, sorteie um drink aleatório, monte sua carta
+        pessoal de bar e organize sua lista de compras de ingredientes.
+      </p>
+    </div>
+
+    <div class="hero__actions">
+      <button type="button" class="random-btn" (click)="openRandomCocktail()">
+        🎲 Drink aleatório
+      </button>
+    </div>
+  </header>
+
+  @if (toastMessage(); as toast) {
+    <div class="toast" role="status" aria-live="polite">
+      <span>{{ toast }}</span>
+      <button type="button" aria-label="Fechar aviso" (click)="toastMessage.set(null)">✕</button>
+    </div>
+  }
+
+  <section class="controls" aria-label="Navegação e filtros de drinks">
+    <div class="tabs" role="tablist" aria-label="Seções do aplicativo">
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        [class.tab-btn--active]="activeTab() === 'explore'"
+        [attr.aria-selected]="activeTab() === 'explore'"
+        (click)="setTab('explore')"
+      >
+        Explorar Receitas
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        [class.tab-btn--active]="activeTab() === 'menu'"
+        [attr.aria-selected]="activeTab() === 'menu'"
+        (click)="setTab('menu')"
+      >
+        Minha Carta ({{ storage.menuCount() }})
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        [class.tab-btn--active]="activeTab() === 'shopping'"
+        [attr.aria-selected]="activeTab() === 'shopping'"
+        (click)="setTab('shopping')"
+      >
+        Lista de Compras ({{ storage.uncheckedCount() }})
+      </button>
+    </div>
+
+    @if (activeTab() === 'explore') {
+      <form class="search-form" (submit)="onSearchSubmit($event)">
+        <label class="sr-only" for="cocktail-search">Buscar drink por nome</label>
+        <input
+          id="cocktail-search"
+          type="search"
+          placeholder="Buscar receita (ex.: margarita, mojito, negroni)..."
+          [value]="searchQuery()"
+          (input)="onSearchInput($event)"
+        />
+        <button type="submit" class="search-btn">Buscar</button>
+      </form>
+
+      <div class="filter-row">
+        <nav class="chip-group" aria-label="Filtrar por teor alcoólico">
+          <span class="chip-label">Tipo:</span>
+          <button
+            type="button"
+            class="chip"
+            [class.chip--active]="alcoholicFilter() === 'all'"
+            [attr.aria-pressed]="alcoholicFilter() === 'all'"
+            (click)="setAlcoholicFilter('all')"
+          >
+            Todos
+          </button>
+          <button
+            type="button"
+            class="chip"
+            [class.chip--active]="alcoholicFilter() === 'alcoholic'"
+            [attr.aria-pressed]="alcoholicFilter() === 'alcoholic'"
+            (click)="setAlcoholicFilter('alcoholic')"
+          >
+            Alcoólicos
+          </button>
+          <button
+            type="button"
+            class="chip"
+            [class.chip--active]="alcoholicFilter() === 'non_alcoholic'"
+            [attr.aria-pressed]="alcoholicFilter() === 'non_alcoholic'"
+            (click)="setAlcoholicFilter('non_alcoholic')"
+          >
+            Sem Álcool
+          </button>
+        </nav>
+
+        <nav class="chip-group" aria-label="Sugestões populares">
+          <span class="chip-label">Clássicos:</span>
+          @for (term of quickSearches; track term) {
+            <button
+              type="button"
+              class="chip"
+              [class.chip--active]="searchQuery().toLowerCase() === term && alcoholicFilter() !== 'non_alcoholic'"
+              (click)="applyQuickSearch(term)"
+            >
+              {{ term }}
+            </button>
+          }
+        </nav>
+      </div>
+    }
+  </section>
+
+  <main>
+    @if (activeTab() === 'explore') {
+      @if (loading()) {
+        <div class="skeleton-grid" aria-busy="true" aria-label="Carregando drinks">
+          @for (item of [1, 2, 3, 4, 5, 6]; track item) {
+            <div class="skeleton-card"></div>
+          }
+        </div>
+      } @else if (errorMessage()) {
+        <div class="state-box state-box--error" role="alert">
+          <h2>Erro ao buscar receitas</h2>
+          <p>{{ errorMessage() }}</p>
+          <button type="button" class="search-btn" (click)="loadCocktails()">
+            Tentar novamente
+          </button>
+        </div>
+      } @else if (filteredCocktails().length === 0) {
+        <div class="state-box">
+          <h2>Nenhum drink encontrado</h2>
+          <p>Tente outro termo de busca ou volte aos clássicos em destaque.</p>
+          <button type="button" class="search-btn" (click)="resetFilters()">
+            Voltar para destaques
+          </button>
+        </div>
+      } @else {
+        <section class="drink-grid" aria-label="Catálogo de drinks">
+          @for (drink of filteredCocktails(); track drink.id) {
+            <app-cocktail-card
+              [cocktail]="drink"
+              [isSaved]="storage.isInMenu(drink.id)"
+              (detailsRequested)="openDetails($event)"
+              (menuToggled)="onToggleMenu($event)"
+            />
+          }
+        </section>
+      }
+    } @else if (activeTab() === 'menu') {
+      <section aria-label="Sua carta pessoal de drinks">
+        <div class="section-header">
+          <h2>Minha Carta do Bar ({{ storage.menuCount() }})</h2>
+          @if (storage.menuCount() > 0) {
+            <button type="button" class="ghost-btn" (click)="storage.clearMenu()">
+              Limpar carta
+            </button>
+          }
+        </div>
+
+        @if (storage.menu().length === 0) {
+          <div class="state-box">
+            <h3>Sua carta pessoal está vazia</h3>
+            <p>Salve seus drinks favoritos para consultá-los rapidamente a qualquer momento.</p>
+            <button type="button" class="search-btn" (click)="setTab('explore')">
+              Explorar receitas
+            </button>
+          </div>
+        } @else {
+          <div class="drink-grid">
+            @for (drink of storage.menu(); track drink.id) {
+              <app-cocktail-card
+                [cocktail]="drink"
+                [isSaved]="true"
+                (detailsRequested)="openDetails($event)"
+                (menuToggled)="onToggleMenu($event)"
+              />
+            }
+          </div>
+        }
+      </section>
+    } @else {
+      <section class="shopping-panel" aria-label="Lista de compras de ingredientes">
+        <div class="section-header">
+          <h2>Lista de Compras ({{ storage.uncheckedCount() }} pendentes)</h2>
+          @if (storage.shoppingCount() > 0) {
+            <button type="button" class="ghost-btn" (click)="storage.clearCheckedShopping()">
+              Limpar comprados
+            </button>
+          }
+        </div>
+
+        @if (storage.shoppingList().length === 0) {
+          <div class="state-box">
+            <h3>Nenhum ingrediente na lista</h3>
+            <p>Abra qualquer receita e adicione ingredientes diretamente à sua lista de compras.</p>
+            <button type="button" class="search-btn" (click)="setTab('explore')">
+              Ver receitas
+            </button>
+          </div>
+        } @else {
+          <ul class="shopping-list">
+            @for (item of storage.shoppingList(); track item.id) {
+              <li class="shopping-item" [class.shopping-item--done]="item.checked">
+                <label>
+                  <input
+                    type="checkbox"
+                    [checked]="item.checked"
+                    (change)="storage.toggleShoppingItem(item.id)"
+                  />
+                  <span class="shopping-item__text">
+                    <strong>{{ item.ingredient }}</strong> — {{ item.measure }}
+                    <small>({{ item.drinkName }})</small>
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  class="remove-btn"
+                  [attr.aria-label]="'Remover ' + item.ingredient"
+                  (click)="storage.removeShoppingItem(item.id)"
+                >
+                  ✕
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    }
+  </main>
+
+  @if (modalOpen()) {
+    <app-cocktail-modal
+      [cocktail]="selectedCocktail()"
+      [loading]="modalLoading()"
+      [isSaved]="selectedCocktail() ? storage.isInMenu(selectedCocktail()!.id) : false"
+      (closed)="closeModal()"
+      (menuToggled)="onToggleMenu($event)"
+      (addIngredient)="onAddIngredient($event)"
+      (addAllShopping)="onAddAllShopping($event)"
+    />
+  }
+</div>
